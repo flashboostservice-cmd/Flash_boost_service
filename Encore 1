@@ -1,0 +1,107 @@
+from telegram import (
+    Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
+)
+from telegram.ext import (
+    Application, CommandHandler, CallbackQueryHandler, ContextTypes
+)
+import sqlite3
+
+# === CONFIG ===
+TOKEN = "7912783785:AAGy39S9SfPIfQt5KCRb8l-Gqpv1QIJoRLg"
+ADMIN_CHAT_ID = 123456789  # ID du canal/admin qui valide les commandes
+
+# === BDD SIMPLE (SQLite) ===
+conn = sqlite3.connect("bot.db", check_same_thread=False)
+cur = conn.cursor()
+cur.execute("""CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY,
+    parrain_id INTEGER,
+    likes_bonus INTEGER DEFAULT 0
+)""")
+cur.execute("""CREATE TABLE IF NOT EXISTS commandes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    plateforme TEXT,
+    service TEXT,
+    quantite INTEGER,
+    prix INTEGER,
+    statut TEXT DEFAULT 'En attente'
+)""")
+conn.commit()
+
+
+# === COMMANDES ===
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    cur.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user.id,))
+    conn.commit()
+
+    menu = [
+        ["/achat", "/historique"],
+        ["/parrainage", "/solde"],
+        ["/support", "/tarifs"],
+    ]
+    await update.message.reply_text(
+        f"👋 Salut {user.first_name}, bienvenue dans le bot de services 🚀\n"
+        "Choisis une commande ci-dessous pour commencer :",
+        reply_markup=ReplyKeyboardMarkup(menu, resize_keyboard=True)
+    )
+
+
+# === /ACHAT ===
+async def achat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = [
+        [InlineKeyboardButton("TikTok 🎵", callback_data="achat_tiktok")],
+        [InlineKeyboardButton("Facebook 📘", callback_data="achat_facebook")],
+        [InlineKeyboardButton("Instagram 📸", callback_data="achat_instagram")],
+        [InlineKeyboardButton("Telegram ✈️", callback_data="achat_telegram")],
+        [InlineKeyboardButton("WhatsApp 💬", callback_data="achat_whatsapp")],
+        [InlineKeyboardButton("YouTube ▶️", callback_data="achat_youtube")],
+    ]
+    await update.message.reply_text(
+        "📦 Choisis une plateforme pour ton achat :", 
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+
+# === CALLBACKS (achat sous-menu) ===
+async def achat_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "achat_tiktok":
+        services = [
+            [InlineKeyboardButton("1000 Abonnés → 2000F", callback_data="cmd_tiktok_abonnes")],
+            [InlineKeyboardButton("1000 Likes → 800F", callback_data="cmd_tiktok_likes")],
+            [InlineKeyboardButton("1000 Vues → 500F", callback_data="cmd_tiktok_vues")],
+        ]
+        await query.edit_message_text(
+            "🎵 TikTok - Choisis un service :", 
+            reply_markup=InlineKeyboardMarkup(services)
+        )
+
+
+# === /SUPPORT ===
+async def support(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "📞 Support :\n"
+        "Telegram : @boosts_services\n"
+        "WhatsApp : [Clique ici](https://wa.me/2290194619220)",
+        parse_mode="Markdown"
+    )
+
+
+# === MAIN ===
+def main():
+    app = Application.builder().token(TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("achat", achat))
+    app.add_handler(CommandHandler("support", support))
+    app.add_handler(CallbackQueryHandler(achat_callback))
+
+    print("🤖 Bot lancé...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
